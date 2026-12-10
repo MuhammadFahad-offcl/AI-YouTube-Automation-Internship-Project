@@ -1,0 +1,938 @@
+{
+  "name": "AI YouTube Content Calendar Automation",
+  "nodes": [
+    {
+      "id": "8f1c66e6-ca2e-4ac0-b056-0355b9f5bd07",
+      "name": "Run Content Calendar Check",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "14313542-3ed5-40fc-8bf9-307a46d78e6f",
+      "name": "Read All Content Calendar Videos",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        80
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "26ec7e34-0a2a-44a7-a0ef-c0cb516ece6e",
+      "name": "Evaluate Script and Thumbnail Readiness",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const calendarRows = $items(\"Read Calendar After Cleanup\").map(x => x.json);\nconst scriptRows = $input.all().map(x => x.json);\nconst completedWords = new Set([\"completed\",\"complete\",\"ready\",\"script ready\",\"done\"]);\nconst norm = v => String(v ?? \"\").trim().toLowerCase();\nconst getId = row => String(row[\"Video ID\"] ?? row.video_id ?? row.videoId ?? \"\").trim();\nconst hasScriptContent = row => Object.entries(row).some(([key,value]) => {\n  const k = key.toLowerCase();\n  return k.includes(\"script\") && !k.includes(\"status\") && !k.includes(\"id\") && !k.includes(\"title\") && String(value ?? \"\").trim().length > 0;\n});\nconst grouped = new Map();\nfor (const row of calendarRows) {\n  const id = getId(row);\n  if (!id) continue;\n  if (!grouped.has(id)) {\n    grouped.set(id,{...row,__notes:[]});\n    if (String(row.Notes ?? \"\").trim()) grouped.get(id).__notes.push(String(row.Notes).trim());\n    continue;\n  }\n  const merged = grouped.get(id);\n  for (const [key,value] of Object.entries(row)) {\n    if (key === \"row_number\" || key === \"Video ID\" || value === null || value === undefined || String(value).trim() === \"\") continue;\n    if (key === \"Reminder Sent\" && norm(value) === \"yes\") { merged[key] = \"Yes\"; continue; }\n    if (key === \"Script Status\" && completedWords.has(norm(value))) { merged[key] = \"Completed\"; continue; }\n    if (key === \"Thumbnail Status\" && completedWords.has(norm(value))) { merged[key] = \"Completed\"; continue; }\n    if (key === \"Thumbnail URL\" && !String(merged[key] ?? \"\").trim()) { merged[key] = value; continue; }\n    if (!String(merged[key] ?? \"\").trim()) merged[key] = value;\n  }\n  if (String(row.Notes ?? \"\").trim() && !merged.__notes.includes(String(row.Notes).trim())) merged.__notes.push(String(row.Notes).trim());\n}\nconst statusLines = new Set([\"Video has already been published.\",\"Video is marked as failed.\",\"No completed script was found in the Scripts tab.\",\"Script is ready; thumbnail is missing.\",\"Script and thumbnail are ready. Awaiting scheduled publishing.\"]);\nconst out = [...grouped.values()].map(j => {\n  const id = getId(j);\n  const title = j.Title || j[\"Video Title\"] || \"\";\n  const scriptStatus = norm(j[\"Script Status\"]);\n  const thumbnailStatus = norm(j[\"Thumbnail Status\"]);\n  const existingVideoStatus = norm(j[\"Video Status\"]);\n  const legacyStatus = norm(j.Status);\n  const matchingScript = scriptRows.find(s => getId(s) === id && hasScriptContent(s));\n  const scriptReady = completedWords.has(scriptStatus) || !!matchingScript;\n  const thumbnailUrl = String(j[\"Thumbnail URL\"] ?? \"\").trim();\n  const thumbnailReady = completedWords.has(thumbnailStatus) || !!thumbnailUrl;\n  let videoStatus = j[\"Video Status\"] || j.Status || \"Idea\";\n  let phaseNote = \"\";\n  if (existingVideoStatus.startsWith(\"published\") || legacyStatus.startsWith(\"published\")) {\n    videoStatus = j[\"Video Status\"] || \"Published\"; phaseNote = \"Video has already been published.\";\n  } else if (existingVideoStatus === \"failed\" || legacyStatus === \"failed\") {\n    videoStatus = \"Failed\"; phaseNote = \"Video is marked as failed.\";\n  } else if (!scriptReady) {\n    videoStatus = \"Script Required\"; phaseNote = \"No completed script was found in the Scripts tab.\";\n  } else if (!thumbnailReady) {\n    videoStatus = \"Thumbnail Required\"; phaseNote = \"Script is ready; thumbnail is missing.\";\n  } else {\n    videoStatus = \"Ready to Publish\"; phaseNote = \"Script and thumbnail are ready. Awaiting scheduled publishing.\";\n  }\n  // Keep each earlier note line once; drop old Phase 7 status lines so Notes never grows run after run\n  const priorNotes = [...new Set((j.__notes || []).flatMap(n => String(n).split(\"\\n\")).map(s => s.trim()).filter(Boolean))].filter(n => !n.startsWith(\"Phase 7:\") && !statusLines.has(n));\n  const notes = [...priorNotes, \"Phase 7: \" + phaseNote].join(\"\\n\");\n  const {row_number,__notes,...sheetFields} = j;\n  return {json:{...sheetFields,\"Video ID\":id,Title:title,\"Video Title\":j[\"Video Title\"] || title,\"Script Status\":scriptReady?\"Completed\":\"Script Required\",\"Thumbnail Status\":thumbnailReady?\"Completed\":\"Thumbnail Required\",\"Video Status\":videoStatus,Notes:notes,\"Reminder Sent\":norm(j[\"Reminder Sent\"])===\"yes\"?\"Yes\":\"No\"}};\n});\n// Phase 7 step 8: give every Ready to Publish video without a date a fictional publish date (one video per day, never in the past)\nconst toISO = v => { if (v === null || v === undefined || String(v).trim() === \"\") return \"\"; const d = new Date(v); return isNaN(d) ? \"\" : d.toISOString().slice(0,10); };\nconst used = new Set(out.map(o => toISO(o.json[\"Publish Date\"])).filter(Boolean));\nconst next = new Date(); next.setUTCHours(0,0,0,0); next.setUTCDate(next.getUTCDate() + 1);\nfor (const o of out) {\n  if (o.json[\"Video Status\"] !== \"Ready to Publish\" || toISO(o.json[\"Publish Date\"])) continue;\n  while (used.has(next.toISOString().slice(0,10))) next.setUTCDate(next.getUTCDate() + 1);\n  const iso = next.toISOString().slice(0,10); used.add(iso);\n  o.json[\"Publish Date\"] = iso;\n  o.json.Notes = o.json.Notes + \"\\nPhase 7: Fictional publish date \" + iso + \" assigned.\";\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "a56805d5-6dbc-4618-9a7e-24296b4d4ce7",
+      "name": "Update Video Readiness in Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2240,
+        80
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "value": {},
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Video Title",
+              "displayName": "Video Title",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Publish Date",
+              "displayName": "Publish Date",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Video Topic",
+              "displayName": "Video Topic",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 1",
+              "displayName": "Title Option 1",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 2",
+              "displayName": "Title Option 2",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 3",
+              "displayName": "Title Option 3",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 4",
+              "displayName": "Title Option 4",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 5",
+              "displayName": "Title Option 5",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Recommended Title",
+              "displayName": "Recommended Title",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "YouTube Description",
+              "displayName": "YouTube Description",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Keywords / Tags",
+              "displayName": "Keywords / Tags",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Video Summary",
+              "displayName": "Video Summary",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Chapters / Sections",
+              "displayName": "Chapters / Sections",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Publishing Data Generated At",
+              "displayName": "Publishing Data Generated At",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Concept",
+              "displayName": "Thumbnail Concept",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Text",
+              "displayName": "Thumbnail Text",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Visual Description",
+              "displayName": "Thumbnail Visual Description",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Image Prompt",
+              "displayName": "Thumbnail Image Prompt",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Design Notes",
+              "displayName": "Thumbnail Design Notes",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail URL",
+              "displayName": "Thumbnail URL",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Status",
+              "displayName": "Thumbnail Status",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Brief Generated At",
+              "displayName": "Thumbnail Brief Generated At",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title",
+              "displayName": "Title",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Script Status",
+              "displayName": "Script Status",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Video Status",
+              "displayName": "Video Status",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Reminder Sent",
+              "displayName": "Reminder Sent",
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "ignoreIt"
+        }
+      }
+    },
+    {
+      "id": "3ac641dd-0f3e-4a5f-ab99-efea253d7b08",
+      "name": "Any Videos Ready to Publish?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3136,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $items(\"Evaluate Script and Thumbnail Readiness\").filter(i => i.json[\"Video Status\"] === \"Ready to Publish\" && String(i.json[\"Reminder Sent\"] || \"No\").toLowerCase() !== \"yes\").length }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "28978eee-4936-4f41-a094-a1bab9d35fe4",
+      "name": "Email Ready-to-Publish Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        320
+      ],
+      "parameters": {
+        "sendTo": "your-email@example.com",
+        "subject": "YouTube Content Calendar: videos ready to publish",
+        "emailType": "text",
+        "message": "={{ (function(){ var ready = $items(\"Evaluate Script and Thumbnail Readiness\").map(function(i){ return i.json; }).filter(function(j){ return j[\"Video Status\"] === \"Ready to Publish\" && String(j[\"Reminder Sent\"] || \"No\").toLowerCase() !== \"yes\"; }); var unique = ready.filter(function(j, idx, arr){ return arr.findIndex(function(x){ return String(x[\"Video ID\"]) === String(j[\"Video ID\"]); }) === idx; }); var lines = unique.map(function(j){ return \"- \" + j[\"Video ID\"] + \" | \" + (j[\"Title\"] || j[\"Video Title\"] || \"Untitled\") + \" | Publish date: \" + (j[\"Publish Date\"] || \"Not set\"); }); return \"Hi Fahad,\\n\\nThe following \" + unique.length + \" video(s) on the AI Simplified Lab content calendar are ready to publish (script and thumbnail completed):\\n\\n\" + lines.join(\"\\n\") + \"\\n\\nThis reminder was sent automatically by the n8n Content Calendar workflow (test data only).\"; })() }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8ae69968-d547-4fcd-a2a7-fc5f739a925c",
+      "name": "Read Completed Scripts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1792,
+        80
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Scripts"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a1e0a58a-a648-4a9d-9369-04852f6d4359",
+      "name": "Prepare Reminder Sent Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3584,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const ready = $items(\"Evaluate Script and Thumbnail Readiness\").map(x => x.json).filter(j => j[\"Video Status\"] === \"Ready to Publish\" && String(j[\"Reminder Sent\"] || \"No\").toLowerCase() !== \"yes\");\nconst unique = [...new Map(ready.map(j => [String(j[\"Video ID\"]),j])).values()];\nreturn unique.map(j => ({json:{\"Video ID\":j[\"Video ID\"],\"Reminder Sent\":\"Yes\"}}));"
+      }
+    },
+    {
+      "id": "e3628c4d-7186-4087-b9f2-120bf8da92d3",
+      "name": "Mark Reminder Sent in Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3808,
+        320
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "value": {
+            "Video ID": "={{$json[\"Video ID\"]}}",
+            "Reminder Sent": "={{$json[\"Reminder Sent\"]}}"
+          },
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Reminder Sent",
+              "displayName": "Reminder Sent",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      }
+    },
+    {
+      "id": "cce00feb-104e-49f0-bac3-62c1315eaf74",
+      "name": "Start Calendar Read Once",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        80
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{}}];"
+      }
+    },
+    {
+      "id": "b6f1fcc4-7881-4241-bafd-a63fc64b2ae8",
+      "name": "Start Scripts Read Once",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        80
+      ],
+      "parameters": {
+        "jsCode": "return [{json:{}}];"
+      }
+    },
+    {
+      "id": "1f490756-8d35-4d8c-9f67-e105affdfded",
+      "name": "Find Duplicate Test Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        80
+      ],
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(x => x.json);\nconst seen = new Set();\nconst duplicateRows = [];\nfor (const row of rows) {\n  const id = String(row[\"Video ID\"] ?? \"\").trim();\n  if (!/^TEST\\d{3}$/.test(id)) continue;\n  const rn = Number(row.row_number);\n  if (seen.has(id)) duplicateRows.push(rn);\n  else seen.add(id);\n}\nif (!duplicateRows.length) return [{json:{hasDuplicates:false,startIndex:null,numberToDelete:0}}];\nduplicateRows.sort((a,b)=>a-b);\nconst startIndex = duplicateRows[0], endIndex = duplicateRows[duplicateRows.length-1];\nif (duplicateRows.length !== endIndex - startIndex + 1) return [{json:{hasDuplicates:false,startIndex:null,numberToDelete:0,cleanupNote:\"Duplicate rows are not one contiguous range; no rows were deleted.\"}}];\nreturn [{json:{hasDuplicates:true,startIndex,numberToDelete:duplicateRows.length}}];"
+      }
+    },
+    {
+      "id": "950435eb-274d-4714-9714-ea59308bb6b1",
+      "name": "Any Duplicate Test Rows?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasDuplicates ? 1 : 0 }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9173fba1-858d-4639-8381-0397553e96e8",
+      "name": "Delete Duplicate Test Rows Range",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "startIndex": "={{$json.startIndex}}",
+        "numberToDelete": "={{$json.numberToDelete}}"
+      }
+    },
+    {
+      "id": "f7f02708-59d9-4181-9099-695b1ab758e8",
+      "name": "Read Calendar After Cleanup",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1344,
+        80
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f07628db-23eb-42fd-9f17-0ce4a4f0d277",
+      "name": "Daily Content Calendar Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        240
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cd3489b3-a24c-46dc-b99b-e0f5006f2e3f",
+      "name": "Read Calendar for Duplicate Cleanup",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2464,
+        320
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "5bfc3d89-016b-4995-9316-e59045fc39d2",
+      "name": "Find Duplicate Calendar Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        320
+      ],
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(x => x.json);\nconst seen = new Set();\nconst duplicates = [];\nfor (const row of rows) {\n  const id = String(row[\"Video ID\"] ?? \"\").trim();\n  if (!id) continue;\n  const rn = Number(row.row_number);\n  if (seen.has(id)) duplicates.push(rn);\n  else seen.add(id);\n}\nduplicates.sort((a,b)=>b-a);\nreturn duplicates.length ? duplicates.map(row_number=>({json:{hasDuplicate:true,row_number}})) : [{json:{hasDuplicate:false,row_number:null}}];"
+      }
+    },
+    {
+      "id": "e1456eab-6cfc-4073-80a2-60c7034a19ba",
+      "name": "Any Duplicate Calendar Rows?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2912,
+        320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasDuplicate ? 1 : 0 }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8d5475dc-cbf6-4c47-b4ce-79095225b4cc",
+      "name": "Delete Duplicate Calendar Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3024,
+        480
+      ],
+      "parameters": {
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "startIndex": "={{$json.row_number}}"
+      }
+    },
+    {
+      "id": "126d7dea-f103-4627-b551-c2e90c1b6055",
+      "name": "Called by Phase 10",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "Run Content Calendar Check": {
+      "main": [
+        [
+          {
+            "node": "Start Calendar Read Once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Content Calendar Videos": {
+      "main": [
+        [
+          {
+            "node": "Find Duplicate Test Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Script and Thumbnail Readiness": {
+      "main": [
+        [
+          {
+            "node": "Update Video Readiness in Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Video Readiness in Calendar": {
+      "main": [
+        [
+          {
+            "node": "Read Calendar for Duplicate Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Videos Ready to Publish?": {
+      "main": [
+        [
+          {
+            "node": "Email Ready-to-Publish Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Ready-to-Publish Reminder": {
+      "main": [
+        [
+          {
+            "node": "Prepare Reminder Sent Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Completed Scripts": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Script and Thumbnail Readiness",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Reminder Sent Updates": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminder Sent in Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Calendar Read Once": {
+      "main": [
+        [
+          {
+            "node": "Read All Content Calendar Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Scripts Read Once": {
+      "main": [
+        [
+          {
+            "node": "Read Completed Scripts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Duplicate Test Rows": {
+      "main": [
+        [
+          {
+            "node": "Any Duplicate Test Rows?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Duplicate Test Rows?": {
+      "main": [
+        [
+          {
+            "node": "Delete Duplicate Test Rows Range",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Calendar After Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Duplicate Test Rows Range": {
+      "main": [
+        [
+          {
+            "node": "Read Calendar After Cleanup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Calendar After Cleanup": {
+      "main": [
+        [
+          {
+            "node": "Start Scripts Read Once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily Content Calendar Check": {
+      "main": [
+        [
+          {
+            "node": "Start Calendar Read Once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Calendar for Duplicate Cleanup": {
+      "main": [
+        [
+          {
+            "node": "Find Duplicate Calendar Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Duplicate Calendar Rows": {
+      "main": [
+        [
+          {
+            "node": "Any Duplicate Calendar Rows?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Duplicate Calendar Rows?": {
+      "main": [
+        [
+          {
+            "node": "Delete Duplicate Calendar Row",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Any Videos Ready to Publish?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Duplicate Calendar Row": {
+      "main": [
+        [
+          {
+            "node": "Any Videos Ready to Publish?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Called by Phase 10": {
+      "main": [
+        [
+          {
+            "node": "Start Calendar Read Once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "errorWorkflow": "REPLACE_WITH_ID_OF_AI_YouTube_Error_Handler"
+  },
+  "pinData": {},
+  "meta": {}
+}

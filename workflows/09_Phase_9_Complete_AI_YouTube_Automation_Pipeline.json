@@ -1,0 +1,683 @@
+{
+  "name": "Phase 9 - Complete AI YouTube Automation Pipeline",
+  "nodes": [
+    {
+      "id": "eb3765a4-2d07-4cb9-9725-d157529d8dd9",
+      "name": "Start Phase 9 Pipeline",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "338c39db-e496-4f1a-98e9-d4f29f3620dc",
+      "name": "Enter New Fictional Topic",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "topic",
+              "name": "topic",
+              "value": "Using AI to Plan Your Study Week",
+              "type": "string"
+            },
+            {
+              "id": "channel-name",
+              "name": "channelName",
+              "value": "AI Simplified Lab",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "de7bfdb5-db86-4fa0-aa93-f356723e7fa2",
+      "name": "Phase 2 - Generate Video Ideas",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        500,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ID_OF_AI_YouTube_Topic_Idea_Generator"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "2ee9c93b-95f3-4fe8-afdf-f93103a506cc",
+      "name": "Select One Generated Idea",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const rows=$input.all().map(x=>x.json);\nconst row=rows.find(r=>r[\"Video ID\"] || r.videoId);\nif(!row) throw new Error(\"Phase 2 returned no saved video idea rows.\");\nconst videoId=String(row[\"Video ID\"] ?? row.videoId);\nreturn [{json:{videoId,title:row[\"Title\"] ?? row[\"Video Title\"] ?? row.title ?? \"\",topic:row[\"Topic\"] ?? row[\"Video Topic\"] ?? row.topic ?? \"\",category:row[\"Category\"] ?? row.category ?? \"\"}}];"
+      }
+    },
+    {
+      "id": "d9c8358a-1c85-49f2-b809-2608cc95ad60",
+      "name": "Pass Video ID to Phase 3",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1020,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-id-3",
+              "name": "videoId",
+              "value": "={{ $(\"Select One Generated Idea\").first().json.videoId }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4ec170c3-470e-436d-b916-0e4fc0eb030f",
+      "name": "Phase 3 - Research and Content Plan",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1260,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ID_OF_AI_YouTube_Research_and_Content_Planning"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "e7e28137-93ea-455b-a647-2b946c626ff1",
+      "name": "Pass Video ID to Phase 4",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1500,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-id-4",
+              "name": "videoId",
+              "value": "={{ $(\"Select One Generated Idea\").first().json.videoId }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "aa596305-44b2-442d-9a15-134b1a2561de",
+      "name": "Phase 4 - Generate Script",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1740,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ID_OF_AI_YouTube_Script_Generator"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "e11558da-ea2f-4002-8d20-eee13f4f3491",
+      "name": "Pass Video ID to Phase 5",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-id-5",
+              "name": "videoId",
+              "value": "={{ $(\"Select One Generated Idea\").first().json.videoId }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "66d856df-ae2d-440d-9bc9-f8d4118c64bc",
+      "name": "Phase 5 - SEO Publishing Metadata",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2220,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ID_OF_AI_YouTube_Publishing_Metadata"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "b2d48e3b-6373-4cdd-b5cd-e6870ce935bd",
+      "name": "Pass Video ID to Phase 6",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2460,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-id-6",
+              "name": "videoId",
+              "value": "={{ $(\"Select One Generated Idea\").first().json.videoId }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a0867aa4-296f-4862-81fc-3575bb3915e8",
+      "name": "Phase 6 - Thumbnail and Asset Generation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        2700,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ID_OF_AI_YouTube_Thumbnail_Asset_Planner"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "98a94222-d0dc-432e-9ebc-011405c174a2",
+      "name": "Mark Video as Published (Simulated)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2940,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "value": {
+            "Video ID": "={{ $(\"Select One Generated Idea\").first().json.videoId }}",
+            "Video Title": "={{ $(\"Select One Generated Idea\").first().json.title }}",
+            "Video Status": "Published (Simulated)",
+            "Script Status": "Completed",
+            "Thumbnail Status": "Completed",
+            "Publish Date": "={{ $now.toISODate() }}",
+            "Notes": "Phase 9 demo: publication simulated; no video was uploaded to YouTube."
+          },
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "display": true
+            },
+            {
+              "id": "Video Title",
+              "displayName": "Video Title",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Video Status",
+              "displayName": "Video Status",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Script Status",
+              "displayName": "Script Status",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Thumbnail Status",
+              "displayName": "Thumbnail Status",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Publish Date",
+              "displayName": "Publish Date",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "type": "string",
+              "display": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "ignoreIt",
+          "useAppend": true
+        }
+      }
+    },
+    {
+      "id": "1892418f-727e-4376-88c7-f245bfdc1f13",
+      "name": "Prepare Fictional Published Performance",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3180,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const v=$(\"Select One Generated Idea\").first().json;\nreturn [{json:{\"Video ID\":\"SIM-PH9-\"+String(v.videoId),\"Video Title\":String(v.title||\"Phase 9 AI YouTube video\"),\"Topic\":String(v.topic||\"AI automation\"),\"Publish Date\":new Date().toISOString().slice(0,10),\"Views\":7600,\"Likes\":520,\"Comments\":68,\"Watch Time (Hours)\":590,\"CTR (%)\":5.8,\"Impressions\":125000,\"Subscribers Gained\":82,\"Status\":\"Published (Simulated)\",\"Data Type\":\"SIMULATED - PHASE 9\"}}];"
+      }
+    },
+    {
+      "id": "1ab0e060-7100-4e42-a75a-0e19e5564075",
+      "name": "Save Fictional Performance Metrics",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3420,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "696095683",
+          "cachedResultName": "Video Performance"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "value": {},
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "display": true
+            },
+            {
+              "id": "Video Title",
+              "displayName": "Video Title",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Topic",
+              "displayName": "Topic",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Publish Date",
+              "displayName": "Publish Date",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Views",
+              "displayName": "Views",
+              "type": "number",
+              "display": true
+            },
+            {
+              "id": "Likes",
+              "displayName": "Likes",
+              "type": "number",
+              "display": true
+            },
+            {
+              "id": "Comments",
+              "displayName": "Comments",
+              "type": "number",
+              "display": true
+            },
+            {
+              "id": "Watch Time (Hours)",
+              "displayName": "Watch Time (Hours)",
+              "type": "number",
+              "display": true
+            },
+            {
+              "id": "CTR (%)",
+              "displayName": "CTR (%)",
+              "type": "number",
+              "display": true
+            },
+            {
+              "id": "Impressions",
+              "displayName": "Impressions",
+              "type": "number",
+              "display": true
+            },
+            {
+              "id": "Subscribers Gained",
+              "displayName": "Subscribers Gained",
+              "type": "number",
+              "display": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Data Type",
+              "displayName": "Data Type",
+              "type": "string",
+              "display": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      }
+    },
+    {
+      "id": "c62d8199-a95f-4de1-93f1-7f6aa99b9956",
+      "name": "Phase 8 - AI Performance Analysis",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3660,
+        300
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ID_OF_AI_YouTube_Performance_Analysis_Insights"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start Phase 9 Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Enter New Fictional Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enter New Fictional Topic": {
+      "main": [
+        [
+          {
+            "node": "Phase 2 - Generate Video Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 2 - Generate Video Ideas": {
+      "main": [
+        [
+          {
+            "node": "Select One Generated Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select One Generated Idea": {
+      "main": [
+        [
+          {
+            "node": "Pass Video ID to Phase 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass Video ID to Phase 3": {
+      "main": [
+        [
+          {
+            "node": "Phase 3 - Research and Content Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 3 - Research and Content Plan": {
+      "main": [
+        [
+          {
+            "node": "Pass Video ID to Phase 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass Video ID to Phase 4": {
+      "main": [
+        [
+          {
+            "node": "Phase 4 - Generate Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 4 - Generate Script": {
+      "main": [
+        [
+          {
+            "node": "Pass Video ID to Phase 5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass Video ID to Phase 5": {
+      "main": [
+        [
+          {
+            "node": "Phase 5 - SEO Publishing Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 5 - SEO Publishing Metadata": {
+      "main": [
+        [
+          {
+            "node": "Pass Video ID to Phase 6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass Video ID to Phase 6": {
+      "main": [
+        [
+          {
+            "node": "Phase 6 - Thumbnail and Asset Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 6 - Thumbnail and Asset Generation": {
+      "main": [
+        [
+          {
+            "node": "Mark Video as Published (Simulated)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Video as Published (Simulated)": {
+      "main": [
+        [
+          {
+            "node": "Prepare Fictional Published Performance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Fictional Published Performance": {
+      "main": [
+        [
+          {
+            "node": "Save Fictional Performance Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Fictional Performance Metrics": {
+      "main": [
+        [
+          {
+            "node": "Phase 8 - AI Performance Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_ID_OF_AI_YouTube_Error_Handler"
+  },
+  "pinData": {},
+  "meta": {}
+}

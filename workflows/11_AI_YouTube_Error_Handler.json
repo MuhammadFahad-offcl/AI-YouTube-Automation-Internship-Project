@@ -1,0 +1,240 @@
+{
+  "name": "AI YouTube Error Handler",
+  "nodes": [
+    {
+      "id": "7771bc4e-2cc8-4460-9ff9-c655f7c79e29",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "43772879-0189-4bf9-af99-823a955b2907",
+      "name": "Create Error Log Tab (First Run)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "create",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "title": "Error Log",
+        "options": {
+          "tabColor": "ff3b30"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5849386f-393c-42fd-a994-ebafe0a2f61b",
+      "name": "Format Error Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const e = $('Error Trigger').first().json;\nconst ex = e.execution || {};\nconst err = ex.error || {};\nconst trig = e.trigger || {};\nreturn [{json:{\n  \"Error ID\": \"ERR-\" + new Date().toISOString().replace(/[-:TZ.]/g,\"\").slice(0,14),\n  \"Failed At\": new Date().toISOString(),\n  \"Workflow Name\": (e.workflow && e.workflow.name) || \"Unknown workflow\",\n  \"Workflow ID\": (e.workflow && e.workflow.id) || \"\",\n  \"Failed Node\": ex.lastNodeExecuted || (err.node && err.node.name) || (trig.error && trig.error.node && trig.error.node.name) || \"\",\n  \"Error Message\": String(err.message || (trig.error && trig.error.message) || \"No error message\").slice(0, 1000),\n  \"Execution ID\": ex.id || \"\",\n  \"Execution URL\": ex.url || \"\",\n  \"Run Mode\": ex.mode || trig.mode || \"\",\n  \"Status\": \"Open\"\n}}];"
+      }
+    },
+    {
+      "id": "3937de27-7dff-4adb-816d-699ab08b2761",
+      "name": "Save Error to Error Log Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Error Log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "display": true,
+              "displayName": "Error ID",
+              "id": "Error ID",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "Failed At",
+              "id": "Failed At",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "Workflow Name",
+              "id": "Workflow Name",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "Workflow ID",
+              "id": "Workflow ID",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "Failed Node",
+              "id": "Failed Node",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "Error Message",
+              "id": "Error Message",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "Execution ID",
+              "id": "Execution ID",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "Execution URL",
+              "id": "Execution URL",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "Run Mode",
+              "id": "Run Mode",
+              "type": "string"
+            },
+            {
+              "display": true,
+              "displayName": "Status",
+              "id": "Status",
+              "type": "string"
+            }
+          ],
+          "value": {}
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn",
+          "useAppend": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "797d42dd-8a26-4ee7-afa9-cba6df910d0b",
+      "name": "Email Failure Alert",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "sendTo": "your-email@example.com",
+        "subject": "={{ '[n8n FAILED] ' + $('Format Error Details').first().json['Workflow Name'] }}",
+        "emailType": "text",
+        "message": "={{ (() => { const e = $('Format Error Details').first().json; return 'A YouTube automation workflow failed.\\n\\nWorkflow: ' + e['Workflow Name'] + '\\nFailed node: ' + e['Failed Node'] + '\\nError: ' + e['Error Message'] + '\\nTime: ' + e['Failed At'] + '\\nExecution: ' + (e['Execution URL'] || e['Execution ID']) + '\\n\\nThis failure was also saved to the Error Log tab.'; })() }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "c0fca7cf-38f5-4e2a-a287-87a1943ed244",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        20
+      ],
+      "parameters": {
+        "content": "## Error Handler (Phase 10)\nSet this workflow as the **Error workflow** in the settings of every YouTube workflow.\nAny failure is logged to the **Error Log** tab (created on first run) and emailed to the intern's own test address.",
+        "width": 520,
+        "height": 220
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Create Error Log Tab (First Run)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Error Log Tab (First Run)": {
+      "main": [
+        [
+          {
+            "node": "Format Error Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Details": {
+      "main": [
+        [
+          {
+            "node": "Save Error to Error Log Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Error to Error Log Sheet": {
+      "main": [
+        [
+          {
+            "node": "Email Failure Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi"
+  },
+  "pinData": {},
+  "meta": {}
+}

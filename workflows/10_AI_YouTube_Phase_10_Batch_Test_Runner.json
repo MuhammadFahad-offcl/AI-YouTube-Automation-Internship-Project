@@ -1,0 +1,860 @@
+{
+  "name": "AI YouTube Phase 10 Batch Test Runner",
+  "nodes": [
+    {
+      "id": "083a3fa9-5f74-4ff4-8681-d80440ebcc46",
+      "name": "Start Phase 10 Tests",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d2aa4f18-b0be-4c08-8281-1b03f9a35f87",
+      "name": "Test Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t1",
+              "name": "thumbnailTarget",
+              "type": "number",
+              "value": 10
+            },
+            {
+              "id": "t2",
+              "name": "maxNewThumbnailsPerRun",
+              "type": "number",
+              "value": 5
+            },
+            {
+              "id": "t3",
+              "name": "forceVideoIds",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "07cac769-ec97-4651-89bd-84859260ffc1",
+      "name": "Read Video Ideas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Video Ideas"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "16e9791a-3ced-4238-a897-5edfbba3cf99",
+      "name": "Read Content Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "da4712c9-ad4b-4d1c-946c-7884a08275cb",
+      "name": "Find Ideas Missing From Calendar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Phase 10 step 5: every idea must also exist in the Content Calendar\nconst id = r => String(r[\"Video ID\"] ?? \"\").trim();\nconst inCalendar = new Set($(\"Read Content Calendar\").all().map(x => id(x.json)).filter(Boolean));\nconst seen = new Set();\nconst missing = [];\nfor (const { json: r } of $(\"Read Video Ideas\").all()) {\n  const vid = id(r);\n  if (!vid || inCalendar.has(vid) || seen.has(vid)) continue;\n  seen.add(vid);\n  missing.push({ json: {\n    \"Video ID\": vid, \"Video Title\": r.Title || \"\", \"Topic\": r.Topic || \"\", \"Category\": r.Category || \"\",\n    \"Script Status\": \"Script Required\", \"Thumbnail Status\": \"Thumbnail Required\", \"Video Status\": \"Idea\",\n    \"Reminder Sent\": \"No\", \"Notes\": \"Phase 10: synced from Video Ideas.\"\n  }});\n}\nreturn missing.length ? missing : [{ json: { nothingToSync: true } }];"
+      }
+    },
+    {
+      "id": "8d99df1b-f3cb-44b9-9516-5a1e09affc4a",
+      "name": "Any Ideas To Sync?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.nothingToSync ? 0 : 1 }}",
+              "operator": {
+                "operation": "gt",
+                "type": "number"
+              },
+              "rightValue": 0
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4a152471-3fae-44a2-82d7-fa5d3c2774c2",
+      "name": "Add Missing Ideas to Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        200
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "display": true,
+              "displayName": "Video ID",
+              "id": "Video ID",
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": false,
+              "display": true,
+              "displayName": "Video Title",
+              "id": "Video Title",
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": false,
+              "display": true,
+              "displayName": "Topic",
+              "id": "Topic",
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": false,
+              "display": true,
+              "displayName": "Category",
+              "id": "Category",
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": false,
+              "display": true,
+              "displayName": "Script Status",
+              "id": "Script Status",
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": false,
+              "display": true,
+              "displayName": "Thumbnail Status",
+              "id": "Thumbnail Status",
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": false,
+              "display": true,
+              "displayName": "Video Status",
+              "id": "Video Status",
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": false,
+              "display": true,
+              "displayName": "Reminder Sent",
+              "id": "Reminder Sent",
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": false,
+              "display": true,
+              "displayName": "Notes",
+              "id": "Notes",
+              "type": "string"
+            }
+          ],
+          "value": {}
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      }
+    },
+    {
+      "id": "bb02784c-c0cd-4637-829c-23ba2d2332ac",
+      "name": "Read Calendar and Scripts Once",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return [{json:{}}];"
+      }
+    },
+    {
+      "id": "aa505fe0-a5a4-4862-9e01-3c31f8d5fe43",
+      "name": "Read Calendar After Sync",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1760,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "de4cd1ad-28d1-41bb-887a-cecf80aafb08",
+      "name": "Read Scripts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Scripts"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "70333d98-40ed-4bb7-93ec-e0254dcef8e1",
+      "name": "Pick Videos Needing Thumbnails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2200,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Phase 10 step 4: titles, descriptions, keywords AND thumbnails for at least 10 videos\n// A thumbnail counts as done only when an image link (Thumbnail URL) exists.\n// forceVideoIds (comma-separated) regenerates those videos' thumbnails even if they already have one.\nconst s = $(\"Test Settings\").first().json;\nconst id = r => String(r[\"Video ID\"] ?? \"\").trim();\nconst cal = $(\"Read Calendar After Sync\").all().map(x => x.json);\nconst scripted = new Set($(\"Read Scripts\").all().map(x => id(x.json)).filter(Boolean));\nconst forced = String(s.forceVideoIds || \"\").split(\",\").map(x => x.trim()).filter(Boolean);\nconst hasThumb = r => String(r[\"Thumbnail URL\"] ?? \"\").trim();\nconst done = new Set(cal.filter(hasThumb).map(id));\nconst need = Math.max(0, Number(s.thumbnailTarget) - done.size);\nconst candidates = cal.filter(r => id(r) && !done.has(id(r)) && scripted.has(id(r)) && String(r[\"Video Summary\"] ?? \"\").trim());\nconst newOnes = [...new Map(candidates.map(r => [id(r), r])).values()].slice(0, Math.min(need, Number(s.maxNewThumbnailsPerRun)));\nconst forcedRows = forced.map(f => cal.find(r => id(r) === f)).filter(Boolean);\nconst picked = [...new Map([...forcedRows, ...newOnes].map(r => [id(r), r])).values()];\nif (!picked.length) return [{ json: { skip: true, thumbnailsAlreadyDone: done.size, note: need ? \"No scripted videos with SEO data are waiting for a thumbnail.\" : \"Thumbnail target already met.\" } }];\nreturn picked.map(r => ({ json: { videoId: id(r), title: r[\"Video Title\"] || r.Title || \"\" } }));"
+      }
+    },
+    {
+      "id": "5c4337bb-d519-468d-a742-bfd525ea76b9",
+      "name": "Any Thumbnails To Make?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2420,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.skip ? 0 : 1 }}",
+              "operator": {
+                "operation": "gt",
+                "type": "number"
+              },
+              "rightValue": 0
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "594e4b62-273d-4070-a7ba-b66ff3e954b3",
+      "name": "Loop One Video at a Time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        2640,
+        200
+      ],
+      "parameters": {
+        "options": {}
+      }
+    },
+    {
+      "id": "b2d48e3b-6373-4cdd-b5cd-e6870ce935bd",
+      "name": "Pass Video ID to Phase 6",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2860,
+        100
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "v6",
+              "name": "videoId",
+              "value": "={{ $json.videoId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "a0867aa4-296f-4862-81fc-3575bb3915e8",
+      "name": "Phase 6 - Thumbnail and Asset Generation",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3080,
+        100
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ID_OF_AI_YouTube_Thumbnail_Asset_Planner"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "075cafb7-8b45-4c35-a0a7-44919f3dc298",
+      "name": "Start Calendar Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return [{json:{source:'Phase 10 test runner'}}];"
+      }
+    },
+    {
+      "id": "5788f1bc-b5ff-4edf-8122-0227f2f7de32",
+      "name": "Phase 7 - Content Calendar Check",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3080,
+        400
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ID_OF_AI_YouTube_Content_Calendar_Automation"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "c62d8199-a95f-4de1-93f1-7f6aa99b9956",
+      "name": "Phase 8 - AI Performance Analysis",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        3300,
+        400
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_ID_OF_AI_YouTube_Performance_Analysis_Insights"
+        },
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "68f444ba-0a30-4982-b89b-ffa1774fec06",
+      "name": "Read Final Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3520,
+        400
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "834a6120-1c48-4756-a9bf-a746f269bead",
+      "name": "Phase 10 Test Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3740,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// One readable PASS/CHECK summary of the Phase 10 requirements\nconst id = r => String(r[\"Video ID\"] ?? \"\").trim();\nconst cal = $(\"Read Final Calendar\").all().map(x => x.json).filter(r => id(r));\nconst ideas = new Set($(\"Read Video Ideas\").all().map(x => id(x.json)).filter(Boolean));\nconst scripts = new Set($(\"Read Scripts\").all().map(x => id(x.json)).filter(Boolean));\nconst count = f => cal.filter(f).length;\nconst statuses = {};\nfor (const r of cal) { const s = r[\"Video Status\"] || \"(blank)\"; statuses[s] = (statuses[s] || 0) + 1; }\nconst calIds = new Set(cal.map(id));\nconst checks = {\n  \"1. 30+ ideas\": ideas.size,\n  \"3. 10+ scripts\": scripts.size,\n  \"4a. 10+ videos with SEO data\": count(r => String(r[\"Recommended Title\"] ?? \"\").trim()),\n  \"4b. 10+ videos with thumbnail concept\": count(r => String(r[\"Thumbnail Concept\"] ?? \"\").trim()),\n  \"4c. 10+ videos with thumbnail image\": count(r => String(r[\"Thumbnail URL\"] ?? \"\").trim()),\n  \"5. ideas missing from calendar\": [...ideas].filter(i => !calIds.has(i)).length,\n  \"6. different video statuses in use\": Object.keys(statuses).length,\n  \"7. reminders sent\": count(r => String(r[\"Reminder Sent\"]).toLowerCase() === \"yes\"),\n};\nconst pass = checks[\"1. 30+ ideas\"] >= 30 && checks[\"3. 10+ scripts\"] >= 10 && checks[\"4a. 10+ videos with SEO data\"] >= 10\n  && checks[\"4b. 10+ videos with thumbnail concept\"] >= 10 && checks[\"4c. 10+ videos with thumbnail image\"] >= 10 && checks[\"5. ideas missing from calendar\"] === 0;\nreturn [{ json: { result: pass ? \"PASS\" : \"CHECK\", checks, statuses, testedAt: new Date().toISOString() } }];"
+      }
+    },
+    {
+      "id": "c0fca7cf-38f5-4e2a-a287-87a1943ed244",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -120
+      ],
+      "parameters": {
+        "content": "## Phase 10 Batch Test Runner\n1. Syncs every idea into the Content Calendar\n2. Makes thumbnails until 10 videos have one (max 5 per run, one at a time)\n3. Runs the Calendar Check (statuses, publish dates, reminder email)\n4. Runs the AI performance report\n5. Prints a PASS/CHECK summary of the Phase 10 requirements",
+        "width": 560,
+        "height": 240
+      }
+    },
+    {
+      "id": "00c5babf-69e7-4924-8cf3-be1577eeebb7",
+      "name": "Pause Between Images",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3300,
+        100
+      ],
+      "parameters": {
+        "amount": 20
+      }
+    }
+  ],
+  "connections": {
+    "Start Phase 10 Tests": {
+      "main": [
+        [
+          {
+            "node": "Test Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Settings": {
+      "main": [
+        [
+          {
+            "node": "Read Video Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Video Ideas": {
+      "main": [
+        [
+          {
+            "node": "Read Content Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Content Calendar": {
+      "main": [
+        [
+          {
+            "node": "Find Ideas Missing From Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Ideas Missing From Calendar": {
+      "main": [
+        [
+          {
+            "node": "Any Ideas To Sync?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Ideas To Sync?": {
+      "main": [
+        [
+          {
+            "node": "Add Missing Ideas to Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Calendar and Scripts Once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Missing Ideas to Calendar": {
+      "main": [
+        [
+          {
+            "node": "Read Calendar and Scripts Once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Calendar and Scripts Once": {
+      "main": [
+        [
+          {
+            "node": "Read Calendar After Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Calendar After Sync": {
+      "main": [
+        [
+          {
+            "node": "Read Scripts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Scripts": {
+      "main": [
+        [
+          {
+            "node": "Pick Videos Needing Thumbnails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Videos Needing Thumbnails": {
+      "main": [
+        [
+          {
+            "node": "Any Thumbnails To Make?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Thumbnails To Make?": {
+      "main": [
+        [
+          {
+            "node": "Loop One Video at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start Calendar Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop One Video at a Time": {
+      "main": [
+        [
+          {
+            "node": "Start Calendar Check",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pass Video ID to Phase 6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass Video ID to Phase 6": {
+      "main": [
+        [
+          {
+            "node": "Phase 6 - Thumbnail and Asset Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Calendar Check": {
+      "main": [
+        [
+          {
+            "node": "Phase 7 - Content Calendar Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 7 - Content Calendar Check": {
+      "main": [
+        [
+          {
+            "node": "Phase 8 - AI Performance Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 8 - AI Performance Analysis": {
+      "main": [
+        [
+          {
+            "node": "Read Final Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Final Calendar": {
+      "main": [
+        [
+          {
+            "node": "Phase 10 Test Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Phase 6 - Thumbnail and Asset Generation": {
+      "main": [
+        [
+          {
+            "node": "Pause Between Images",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause Between Images": {
+      "main": [
+        [
+          {
+            "node": "Loop One Video at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Karachi",
+    "errorWorkflow": "REPLACE_WITH_ID_OF_AI_YouTube_Error_Handler"
+  },
+  "pinData": {},
+  "meta": {}
+}

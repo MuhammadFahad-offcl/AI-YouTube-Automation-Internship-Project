@@ -1,0 +1,499 @@
+{
+  "name": "AI YouTube Performance Analysis & Insights",
+  "nodes": [
+    {
+      "id": "dd8271c4-0f33-487b-82ed-9f1f2e8a8432",
+      "name": "Create Analytics Reports Tab (First Run)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "create",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "title": "Analytics Reports",
+        "options": {
+          "index": 5,
+          "tabColor": "7033ff"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "edaf917a-a444-4d46-b720-7ca881668281",
+      "name": "Prepare 10 Fictional Published Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const rows=[\n[\"SIM001\",\"What Are AI Agents?\",\"AI Agents\",\"2026-11-01\",12400,980,112,860,7.8,158000,146],\n[\"SIM002\",\"How n8n Automation Works\",\"n8n Automation\",\"2026-11-02\",9800,720,84,640,6.9,142000,103],\n[\"SIM003\",\"Build Your First AI Workflow\",\"AI Workflow Tutorials\",\"2026-11-03\",22100,1900,245,1710,9.4,235000,310],\n[\"SIM004\",\"Top 5 AI Tools for Students\",\"AI Tools for Students\",\"2026-11-04\",6100,260,31,290,3.2,191000,28],\n[\"SIM005\",\"Prompt Engineering for Beginners\",\"Prompt Engineering\",\"2026-11-05\",17400,1450,176,1290,8.6,202000,228],\n[\"SIM006\",\"AI Agents vs Chatbots\",\"AI Agents\",\"2026-11-06\",8300,410,52,430,4.1,203000,49],\n[\"SIM007\",\"Automate YouTube with n8n\",\"n8n Automation\",\"2026-11-07\",15200,1210,138,1110,8.1,188000,194],\n[\"SIM008\",\"Getting Started with Generative AI\",\"Generative AI\",\"2026-11-08\",7200,390,44,370,4.5,160000,55],\n[\"SIM009\",\"Create an AI Research Assistant\",\"AI Workflow Tutorials\",\"2026-11-09\",19800,1690,205,1530,9.1,218000,272],\n[\"SIM010\",\"The Future of AI Automation\",\"AI Automation Trends\",\"2026-11-10\",5400,210,26,240,2.9,186000,19]\n];\nreturn rows.map(r=>({json:{\"Video ID\":r[0],\"Video Title\":r[1],\"Topic\":r[2],\"Publish Date\":r[3],\"Views\":Math.round(r[4]*1.12),\"Likes\":Math.round(r[5]*1.08),\"Comments\":Math.round(r[6]*1.15),\"Watch Time (Hours)\":Math.round(r[7]*1.05),\"CTR (%)\":Number((r[8]+0.35).toFixed(2)),\"Impressions\":Math.round(r[9]*1.1),\"Subscribers Gained\":Math.round(r[10]*1.1),\"Status\":\"Published\",\"Data Type\":\"SIMULATED - VARIANT B\"}}));"
+      }
+    },
+    {
+      "id": "6581f71a-1bc3-4ba5-a5d4-5b38e4262eeb",
+      "name": "Upsert 10 Fictional Performance Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "696095683",
+          "cachedResultName": "Video Performance"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      }
+    },
+    {
+      "id": "99571a14-5b2c-4499-a4eb-e7e90bb81258",
+      "name": "Read Video Performance Data",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "696095683",
+          "cachedResultName": "Video Performance"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "bb54d683-4128-40fd-ae93-1f7464df83fd",
+      "name": "Calculate Performance Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const rows=$input.all().map(x=>x.json).filter(r=>String(r[\"Video ID\"]||\"\").startsWith(\"SIM\"));\nif(rows.length<10)throw new Error(\"Expected 10 SIM test rows; found \"+rows.length);\nconst n=v=>Number(String(v??0).replace(/,/g,\"\"))||0;\nconst videos=rows.map(r=>{const views=n(r.Views),likes=n(r.Likes),comments=n(r.Comments),watch=n(r[\"Watch Time (Hours)\"]),ctr=n(r[\"CTR (%)\"]);return {videoId:r[\"Video ID\"],title:r[\"Video Title\"],topic:r.Topic,views,likes,comments,watchTimeHours:watch,ctr,impressions:n(r.Impressions),subscribersGained:n(r[\"Subscribers Gained\"]),engagementRate:views?Number(((likes+comments)/views*100).toFixed(2)):0,averageViewDurationMinutes:views?Number((watch*60/views).toFixed(2)):0};});\nconst totals=videos.reduce((a,v)=>({views:a.views+v.views,likes:a.likes+v.likes,comments:a.comments+v.comments,watchTimeHours:a.watchTimeHours+v.watchTimeHours,impressions:a.impressions+v.impressions,subscribersGained:a.subscribersGained+v.subscribersGained}),{views:0,likes:0,comments:0,watchTimeHours:0,impressions:0,subscribersGained:0});\nconst avg=k=>Number((videos.reduce((s,v)=>s+v[k],0)/videos.length).toFixed(2));\nconst groups={};for(const v of videos){if(!groups[v.topic])groups[v.topic]={topic:v.topic,count:0,views:0,eng:0,ctr:0};const g=groups[v.topic];g.count++;g.views+=v.views;g.eng+=v.engagementRate;g.ctr+=v.ctr;}\nconst topics=Object.values(groups).map(g=>({topic:g.topic,videos:g.count,views:g.views,averageEngagementRate:Number((g.eng/g.count).toFixed(2)),averageCTR:Number((g.ctr/g.count).toFixed(2))})).sort((a,b)=>b.averageEngagementRate-a.averageEngagementRate);\nconst m={videoCount:videos.length,totals,averages:{views:avg(\"views\"),engagementRate:avg(\"engagementRate\"),ctr:avg(\"ctr\"),watchTimeHours:avg(\"watchTimeHours\"),averageViewDurationMinutes:avg(\"averageViewDurationMinutes\")},topics,videos};\nreturn [{json:{metrics:m,reportDate:new Date().toISOString(),dataType:\"SIMULATED\"}}];"
+      }
+    },
+    {
+      "id": "77f2f8f5-cb5a-4c86-9804-9464b4521568",
+      "name": "AI Analyze Simulated YouTube Performance",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1680,
+        300
+      ],
+      "parameters": {
+        "promptType": "define",
+        "hasOutputParser": false,
+        "text": "=You are a careful YouTube analytics consultant. Analyze ONLY the fictional dataset provided below. It is simulated training data, NOT real channel performance.\n\nMETRICS:\n{{ JSON.stringify($json.metrics, null, 2) }}\n\nWrite a clear report with: (1) executive summary with totals and averages taken directly from the supplied metrics; (2) compare topics by engagement rate and CTR, identifying the highest and lowest values within THIS dataset only; (3) briefly summarize EACH video using its title and supplied metrics; (4) suggest five future topics based only on the stronger topics in this dataset; (5) identify improvement opportunities for lower-performing videos based only on their relative results in this dataset; and (6) repeat that all data is fictional and insights are illustrative only.\n\nStrict rules: Do not use or imply external benchmarks, industry averages, normal ranges, or phrases such as above average, below average, or mid-range unless explicitly calculated from the supplied dataset. Do not infer that a thumbnail, title, topic, or other factor caused a result. Do not invent facts, metrics, comparisons, or causal explanations. Distinguish views, engagement rate, CTR, watch time, and average view duration. Keep all numeric claims consistent with the supplied metrics. Label all results as simulated."
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "97aaa3bb-19da-4dd4-a2cd-447ed35e0f0a",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        520
+      ],
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 5000,
+          "temperature": 0.25
+        }
+      }
+    },
+    {
+      "id": "47e36602-d564-45f4-a0cc-3dd19b572fc1",
+      "name": "Format Analytics Report for Sheets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const m=$(\"Calculate Performance Metrics\").first().json.metrics;\nconst a=$(\"AI Analyze Simulated YouTube Performance\").first().json;\nconst ai=String(a.text||a.output||a.response||JSON.stringify(a));\nconst now=new Date().toISOString();\nconst reportId=\"PHASE8-\"+now.replace(/[-:TZ.]/g,\"\").slice(0,14);\nreturn [{json:{\"Report ID\":reportId,\"Report Date\":now,\"Data Type\":\"SIMULATED\",\"Videos Analyzed\":m.videoCount,\"Total Views\":m.totals.views,\"Total Likes\":m.totals.likes,\"Total Comments\":m.totals.comments,\"Total Watch Time (Hours)\":m.totals.watchTimeHours,\"Average Engagement Rate (%)\":m.averages.engagementRate,\"Average CTR (%)\":m.averages.ctr,\"Average View Duration (Minutes)\":m.averages.averageViewDurationMinutes,\"Topic Metrics JSON\":JSON.stringify(m.topics),\"Video Metrics JSON\":JSON.stringify(m.videos),\"AI Insights\":ai,\"Simulation Disclaimer\":\"All performance data is fictional and simulated for Phase 8 training; insights are illustrative, not real channel analytics.\"}}];"
+      }
+    },
+    {
+      "id": "c8d5b99c-106d-4e9b-91c7-cbbce54eb38c",
+      "name": "Save AI Insights to Analytics Reports",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2160,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Analytics Reports"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Report ID"
+          ],
+          "schema": [
+            {
+              "id": "Report ID",
+              "displayName": "Report ID",
+              "type": "string"
+            },
+            {
+              "id": "Report Date",
+              "displayName": "Report Date",
+              "type": "string"
+            },
+            {
+              "id": "Data Type",
+              "displayName": "Data Type",
+              "type": "string"
+            },
+            {
+              "id": "Videos Analyzed",
+              "displayName": "Videos Analyzed",
+              "type": "number"
+            },
+            {
+              "id": "Total Views",
+              "displayName": "Total Views",
+              "type": "number"
+            },
+            {
+              "id": "Total Likes",
+              "displayName": "Total Likes",
+              "type": "number"
+            },
+            {
+              "id": "Total Comments",
+              "displayName": "Total Comments",
+              "type": "number"
+            },
+            {
+              "id": "Total Watch Time (Hours)",
+              "displayName": "Total Watch Time (Hours)",
+              "type": "number"
+            },
+            {
+              "id": "Average Engagement Rate (%)",
+              "displayName": "Average Engagement Rate (%)",
+              "type": "number"
+            },
+            {
+              "id": "Average CTR (%)",
+              "displayName": "Average CTR (%)",
+              "type": "number"
+            },
+            {
+              "id": "Average View Duration (Minutes)",
+              "displayName": "Average View Duration (Minutes)",
+              "type": "number"
+            },
+            {
+              "id": "Topic Metrics JSON",
+              "displayName": "Topic Metrics JSON",
+              "type": "string"
+            },
+            {
+              "id": "Video Metrics JSON",
+              "displayName": "Video Metrics JSON",
+              "type": "string"
+            },
+            {
+              "id": "AI Insights",
+              "displayName": "AI Insights",
+              "type": "string"
+            },
+            {
+              "id": "Simulation Disclaimer",
+              "displayName": "Simulation Disclaimer",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn"
+        }
+      }
+    },
+    {
+      "id": "20f7c467-890c-4a86-8463-4c9f97cb6b96",
+      "name": "Verify Saved Analytics Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2400,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Analytics Reports"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "9cfd1ef8-d9ae-4ff4-be40-fd0b9adf7992",
+      "name": "Validate Phase 8 Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const expected=$(\"Format Analytics Report for Sheets\").first().json;\nconst reportRows=$input.all().map(x=>x.json);\nconst saved=reportRows.find(r=>String(r[\"Report ID\"]||\"\")===String(expected[\"Report ID\"]));\nif(!saved) throw new Error(\"Saved report could not be found in Analytics Reports for ID \"+expected[\"Report ID\"]);\nconst analyzed=Number(saved[\"Videos Analyzed\"]);\nif(analyzed<10) throw new Error(\"Expected at least 10 videos in saved report; found \"+analyzed);\nif(!String(saved[\"AI Insights\"]||\"\").trim()) throw new Error(\"AI Insights field is empty in saved report\");\nif(!String(saved[\"Simulation Disclaimer\"]||\"\").toLowerCase().includes(\"fictional\")) throw new Error(\"Simulation disclaimer is missing from saved report\");\nconst videos=$(\"Read Video Performance Data\").all().map(x=>x.json).filter(r=>String(r[\"Video ID\"]||\"\").startsWith(\"SIM\"));\nconst unique=new Set(videos.map(r=>String(r[\"Video ID\"])));\nif(unique.size<10) throw new Error(\"Expected at least 10 unique SIM video rows; found \"+unique.size);\nreturn [{json:{status:\"PASS\",\"Report ID\":expected[\"Report ID\"],\"Verified Published Videos\":unique.size,\"Videos Analyzed\":analyzed,\"AI Insights Saved\":true,\"Simulation Disclaimer Saved\":true,\"Report Read Back\":true,\"Message\":\"Phase 8 report successfully saved and verified against the Google Sheets source data.\"}}];"
+      }
+    },
+    {
+      "id": "017be71c-4b33-4013-badc-e9e071028410",
+      "name": "Called by Phase 9",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "Create Analytics Reports Tab (First Run)": {
+      "main": [
+        [
+          {
+            "node": "Prepare 10 Fictional Published Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare 10 Fictional Published Videos": {
+      "main": [
+        [
+          {
+            "node": "Upsert 10 Fictional Performance Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert 10 Fictional Performance Rows": {
+      "main": [
+        [
+          {
+            "node": "Read Video Performance Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Video Performance Data": {
+      "main": [
+        [
+          {
+            "node": "Calculate Performance Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Performance Metrics": {
+      "main": [
+        [
+          {
+            "node": "AI Analyze Simulated YouTube Performance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Analyze Simulated YouTube Performance": {
+      "main": [
+        [
+          {
+            "node": "Format Analytics Report for Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Analyze Simulated YouTube Performance",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Analytics Report for Sheets": {
+      "main": [
+        [
+          {
+            "node": "Save AI Insights to Analytics Reports",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save AI Insights to Analytics Reports": {
+      "main": [
+        [
+          {
+            "node": "Verify Saved Analytics Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Saved Analytics Report": {
+      "main": [
+        [
+          {
+            "node": "Validate Phase 8 Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Called by Phase 9": {
+      "main": [
+        [
+          {
+            "node": "Create Analytics Reports Tab (First Run)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_ID_OF_AI_YouTube_Error_Handler"
+  },
+  "pinData": {},
+  "meta": {}
+}

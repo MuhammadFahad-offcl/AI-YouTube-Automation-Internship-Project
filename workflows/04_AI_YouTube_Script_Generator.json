@@ -1,0 +1,555 @@
+{
+  "name": "AI YouTube Script Generator",
+  "nodes": [
+    {
+      "id": "a20275ba-d127-4330-9b16-b2c83fc8701e",
+      "name": "Select Video Idea",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        144,
+        -112
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "selected-video-id",
+              "name": "selectedVideoId",
+              "value": "={{ $json.videoId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9d7c0f47-6faf-4d98-8895-caae737d4832",
+      "name": "Read Selected Video Idea",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        368,
+        -112
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "1493885003",
+          "cachedResultName": "Video Ideas"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Video ID",
+              "lookupValue": "={{ $json.selectedVideoId }}"
+            }
+          ]
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "a906da19-d298-40b4-93d6-0d14051b31d5",
+      "name": "Read Related Research",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        592,
+        -112
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Research"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Video ID",
+              "lookupValue": "={{ $(\"Select Video Idea\").first().json.selectedVideoId }}"
+            }
+          ]
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "ad6649ea-b7b5-40e3-8c08-85d05e81adeb",
+      "name": "Generate YouTube Script",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        880,
+        -16
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a YouTube scriptwriter. Create one ready-to-record script in simple, natural spoken English for beginner viewers.\n\nTOPIC: {{ $(\"Read Selected Video Idea\").first().json.Topic }}\nWORKING TITLE: {{ $(\"Read Selected Video Idea\").first().json.Title }}\nAUDIENCE: {{ $(\"Read Selected Video Idea\").first().json[\"Target Audience\"] || \"Beginners and students\" }}\n\nCOMBINED RESEARCH (all matching research rows have been merged; use this as your factual boundary):\nLearning objective: {{ $(\"Aggregate Research Rows\").first().json[\"Learning Objective\"] }}\nMain points: {{ $(\"Aggregate Research Rows\").first().json[\"Main Points\"] }}\nViewer questions: {{ $(\"Aggregate Research Rows\").first().json[\"Viewer Questions\"] }}\nIntroduction guidance: {{ $(\"Aggregate Research Rows\").first().json.Introduction }}\nMain content guidance: {{ $(\"Aggregate Research Rows\").first().json[\"Main Content\"] }}\nExamples: {{ $(\"Aggregate Research Rows\").first().json.Examples }}\nConclusion guidance: {{ $(\"Aggregate Research Rows\").first().json.Conclusion }}\nFacts to verify before publishing: {{ $(\"Aggregate Research Rows\").first().json[\"Information to Verify\"] }}\n\nWrite one specific curiosity-building hook, a brief introduction, 3–5 clearly titled sections with spoken narration and simple examples where useful, smooth transitions, a short recap, and a natural subscribe/watch-next call to action. Aim for about 500–700 words total. Combine overlapping points and resolve differences cautiously; do not repeat content just because it appears in multiple research rows. Use short sentences and explain jargon. Do not add unsupported statistics, dates, prices, product features, citations, personal experiences, or claims of testing. Treat items marked for verification as unverified; phrase cautiously and list them in factCheckNotes. Return only the requested structured fields.",
+        "hasOutputParser": true,
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 0
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "97aaa3bb-19da-4dd4-a2cd-447ed35e0f0a",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        864,
+        336
+      ],
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 6000,
+          "temperature": 0.4
+        }
+      }
+    },
+    {
+      "id": "41b50ff4-dcb0-4bb4-a380-f16223049f3f",
+      "name": "Structured Script Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1040,
+        336
+      ],
+      "parameters": {
+        "jsonSchemaExample": "{\"scriptTitle\":\"YouTube script title\",\"openingHook\":\"Opening hook\",\"introduction\":\"Introduction\",\"sections\":[{\"heading\":\"Section heading\",\"narration\":\"Complete spoken narration for this section\",\"example\":\"Simple example or empty string\",\"transition\":\"Natural transition\"}],\"conclusion\":\"Short conclusion and recap\",\"callToAction\":\"Natural CTA\",\"factCheckNotes\":[\"Items to verify before publishing\"]}"
+      }
+    },
+    {
+      "id": "c4e7ca42-ee57-4618-95f2-297c7bb5b01c",
+      "name": "Format Script for Google Sheets",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1248,
+        112
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-id",
+              "name": "Video ID",
+              "value": "={{ $(\"Read Selected Video Idea\").first().json[\"Video ID\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "video-topic",
+              "name": "Video Topic",
+              "value": "={{ $(\"Read Selected Video Idea\").first().json.Topic }}",
+              "type": "string"
+            },
+            {
+              "id": "video-title",
+              "name": "Video Title",
+              "value": "={{ $(\"Generate YouTube Script\").first().json.output.scriptTitle }}",
+              "type": "string"
+            },
+            {
+              "id": "opening-hook",
+              "name": "Opening Hook",
+              "value": "={{ $(\"Generate YouTube Script\").first().json.output.openingHook }}",
+              "type": "string"
+            },
+            {
+              "id": "introduction",
+              "name": "Introduction",
+              "value": "={{ $(\"Generate YouTube Script\").first().json.output.introduction }}",
+              "type": "string"
+            },
+            {
+              "id": "script-sections",
+              "name": "Script Sections",
+              "value": "={{ JSON.stringify($(\"Generate YouTube Script\").first().json.output.sections) }}",
+              "type": "string"
+            },
+            {
+              "id": "conclusion",
+              "name": "Conclusion",
+              "value": "={{ $(\"Generate YouTube Script\").first().json.output.conclusion }}",
+              "type": "string"
+            },
+            {
+              "id": "cta",
+              "name": "Call To Action",
+              "value": "={{ $(\"Generate YouTube Script\").first().json.output.callToAction }}",
+              "type": "string"
+            },
+            {
+              "id": "full-script",
+              "name": "Full Script",
+              "value": "={{ [\n$(\"Generate YouTube Script\").first().json.output.openingHook,\n$(\"Generate YouTube Script\").first().json.output.introduction,\n...($(\"Generate YouTube Script\").first().json.output.sections || []).flatMap((s, i) => [\ns.heading ? \"Section \" + (i + 1) + \": \" + s.heading : \"\",\ns.narration || \"\",\ns.example ? \"Example: \" + s.example : \"\",\ns.transition || \"\"\n]),\n$(\"Generate YouTube Script\").first().json.output.conclusion,\n$(\"Generate YouTube Script\").first().json.output.callToAction\n].filter(Boolean).join(\"\\n\\n\") }}",
+              "type": "string"
+            },
+            {
+              "id": "fact-check",
+              "name": "Fact Check Notes",
+              "value": "={{ JSON.stringify($(\"Generate YouTube Script\").first().json.output.factCheckNotes) }}",
+              "type": "string"
+            },
+            {
+              "id": "research-source",
+              "name": "Research Source",
+              "value": "={{ $(\"Aggregate Research Rows\").first().json[\"Research Source\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "script-generated-at",
+              "name": "Script Generated At",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "77642149-abdc-4951-83c0-355f1bcbb862",
+      "name": "Save Script to Scripts Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1472,
+        112
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Scripts"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Video Topic",
+              "displayName": "Video Topic",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Video Title",
+              "displayName": "Video Title",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Opening Hook",
+              "displayName": "Opening Hook",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Introduction",
+              "displayName": "Introduction",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Script Sections",
+              "displayName": "Script Sections",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Conclusion",
+              "displayName": "Conclusion",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Call To Action",
+              "displayName": "Call To Action",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Full Script",
+              "displayName": "Full Script",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Fact Check Notes",
+              "displayName": "Fact Check Notes",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Research Source",
+              "displayName": "Research Source",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Script Generated At",
+              "displayName": "Script Generated At",
+              "type": "string",
+              "display": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn",
+          "useAppend": true
+        }
+      }
+    },
+    {
+      "id": "24f50cac-a3cc-4a5f-a0f5-fd03e5d3002a",
+      "name": "Aggregate Research Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        208
+      ],
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json);\nif (!rows.length) throw new Error(\"No research rows were found for the selected Video ID.\");\nconst fields = [\"Learning Objective\",\"Main Points\",\"Viewer Questions\",\"Introduction\",\"Main Content\",\"Examples\",\"Conclusion\",\"Information to Verify\"];\nconst combined = {};\nfor (const field of fields) {\n const values = [...new Set(rows.map(row => row[field]).filter(value => value !== undefined && value !== null && String(value).trim() !== \"\").map(value => String(value).trim()))];\n combined[field] = values.join(\"\\n\\n\");\n}\nconst sourceKeys = [\"Research Source\",\"Source URL\",\"Source\",\"URL\",\"Reference\",\"Research URL\"];\nconst sources = [...new Set(rows.flatMap(row => sourceKeys.map(key => row[key])).filter(value => value !== undefined && value !== null && String(value).trim() !== \"\").map(value => String(value).trim()))];\nreturn [{json:{...combined,\"Research Source\":sources.length ? sources.join(\"\\n\") : \"Content Research sheet (\" + rows.length + \" matching records; source URLs are not stored in these rows)\",\"Research Row Count\":rows.length,\"Video ID\":rows[0][\"Video ID\"] || \"\",\"Video Topic\":rows[0][\"Video Topic\"] || \"\"}}];"
+      }
+    },
+    {
+      "id": "c7f998fe-8e51-4427-b21b-db194bba118e",
+      "name": "Update Calendar Script Status",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1700,
+        112
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "value": {
+            "Video ID": "={{ $(\"Format Script for Google Sheets\").first().json[\"Video ID\"] }}",
+            "Video Title": "={{ $(\"Format Script for Google Sheets\").first().json[\"Video Title\"] }}",
+            "Script Status": "Completed",
+            "Video Status": "Script Ready"
+          },
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Video Title",
+              "displayName": "Video Title",
+              "type": "string"
+            },
+            {
+              "id": "Script Status",
+              "displayName": "Script Status",
+              "type": "string"
+            },
+            {
+              "id": "Video Status",
+              "displayName": "Video Status",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      }
+    },
+    {
+      "id": "017be71c-4b33-4013-badc-e9e071028410",
+      "name": "Called by Phase 9",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -80,
+        -112
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "Select Video Idea": {
+      "main": [
+        [
+          {
+            "node": "Read Selected Video Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Selected Video Idea": {
+      "main": [
+        [
+          {
+            "node": "Read Related Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Related Research": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Research Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate YouTube Script": {
+      "main": [
+        [
+          {
+            "node": "Format Script for Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate YouTube Script",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Script Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate YouTube Script",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Script for Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Save Script to Scripts Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Script to Scripts Sheet": {
+      "main": [
+        [
+          {
+            "node": "Update Calendar Script Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Research Rows": {
+      "main": [
+        [
+          {
+            "node": "Generate YouTube Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Called by Phase 9": {
+      "main": [
+        [
+          {
+            "node": "Select Video Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_ID_OF_AI_YouTube_Error_Handler"
+  },
+  "pinData": {},
+  "meta": {}
+}

@@ -1,0 +1,428 @@
+{
+  "name": "AI YouTube Research and Content Planning",
+  "nodes": [
+    {
+      "id": "a20275ba-d127-4330-9b16-b2c83fc8701e",
+      "name": "Select Video Idea",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1020,
+        360
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "selected-video-id",
+              "name": "selectedVideoId",
+              "value": "={{ $json.videoId }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9d7c0f47-6faf-4d98-8895-caae737d4832",
+      "name": "Read Selected Video Idea",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1280,
+        360
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "1493885003",
+          "cachedResultName": "Video Ideas"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Video ID",
+              "lookupValue": "={{ $json.selectedVideoId }}"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {
+          "returnFirstMatch": true,
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "a9469357-42b5-4d49-9783-fa403d593da0",
+      "name": "Generate Research and Content Plan",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1600,
+        360
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a careful YouTube research assistant for AI Simplified Lab. Create a practical, beginner-friendly research and content plan for this video idea.\nTopic: {{ $json.Topic }}\nWorking title: {{ $json.Title }}\nCategory: {{ $json.Category }}\nTarget audience: {{ $json[\"Target Audience\"] || \"Beginners and students\" }}\n\nReturn: (1) what the video should teach the viewer as one clear learning objective; (2) 5 to 8 ordered main points; (3) 5 to 7 important questions viewers may ask; (4) a simple video structure with an introduction, main content, practical examples, and conclusion; (5) a checklist of factual claims, product features, prices, statistics, dates, or other information that must be verified before publishing. Be specific and useful. Do not invent statistics, citations, current prices, or claims of testing. Flag uncertainty in the verification checklist.",
+        "hasOutputParser": true,
+        "batching": {
+          "batchSize": 1,
+          "delayBetweenBatches": 0
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "97aaa3bb-19da-4dd4-a2cd-447ed35e0f0a",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        600
+      ],
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 6000,
+          "temperature": 0.3
+        }
+      }
+    },
+    {
+      "id": "818d68fa-3ee4-4c12-abbd-859afacabc7f",
+      "name": "Structured Research Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1840,
+        600
+      ],
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{\"learningObjective\":\"By the end, viewers can explain the topic and apply it in a practical situation.\",\"mainPoints\":[\"Point one\",\"Point two\",\"Point three\"],\"viewerQuestions\":[\"What is it?\",\"How do I use it?\",\"What should beginners avoid?\"],\"videoStructure\":{\"introduction\":\"Hook and explain why the topic matters.\",\"mainContent\":[\"Explain the concept\",\"Walk through the steps\"],\"examples\":[\"A realistic beginner example\"],\"conclusion\":\"Recap and suggest one action for the viewer.\"},\"informationToVerify\":[\"Current product features\",\"Pricing and plan limits\",\"Availability by region\"]}"
+      }
+    },
+    {
+      "id": "6cf9fec0-c975-4b72-9185-03a0ae1f88fc",
+      "name": "Format Research for Sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        360
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const ai = $input.first().json.output ?? $input.first().json;\nconst idea = $('Read Selected Video Idea').first().json;\nconst plan = ai.videoStructure ?? {};\nreturn [{ json: { 'Video ID': idea['Video ID'], 'Video Topic': idea.Topic, 'Video Title': idea.Title, 'Learning Objective': ai.learningObjective ?? '', 'Main Points': JSON.stringify(ai.mainPoints ?? []), 'Viewer Questions': JSON.stringify(ai.viewerQuestions ?? []), 'Introduction': plan.introduction ?? '', 'Main Content': JSON.stringify(plan.mainContent ?? []), 'Examples': JSON.stringify(plan.examples ?? []), 'Conclusion': plan.conclusion ?? '', 'Information to Verify': JSON.stringify(ai.informationToVerify ?? []), 'Research Generated At': new Date().toISOString() } }];"
+      }
+    },
+    {
+      "id": "ef74451e-2b8e-4fd2-8b31-1691f21e36cf",
+      "name": "Save Research to Content Research",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2200,
+        360
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Research"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Video Topic",
+              "displayName": "Video Topic",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Video Title",
+              "displayName": "Video Title",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Learning Objective",
+              "displayName": "Learning Objective",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Main Points",
+              "displayName": "Main Points",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Viewer Questions",
+              "displayName": "Viewer Questions",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Introduction",
+              "displayName": "Introduction",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Main Content",
+              "displayName": "Main Content",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Examples",
+              "displayName": "Examples",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Conclusion",
+              "displayName": "Conclusion",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Information to Verify",
+              "displayName": "Information to Verify",
+              "type": "string",
+              "display": true
+            },
+            {
+              "id": "Research Generated At",
+              "displayName": "Research Generated At",
+              "type": "string",
+              "display": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn",
+          "useAppend": true
+        }
+      }
+    },
+    {
+      "id": "19b5b527-eec0-4f5e-ba2e-692d3d882744",
+      "name": "Update Calendar Research Status",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2480,
+        360
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "value": {
+            "Video ID": "={{ $(\"Format Research for Sheet\").first().json[\"Video ID\"] }}",
+            "Video Title": "={{ $(\"Format Research for Sheet\").first().json[\"Video Title\"] }}",
+            "Script Status": "Script Required",
+            "Thumbnail Status": "Thumbnail Required",
+            "Video Status": "Researching"
+          },
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Video Title",
+              "displayName": "Video Title",
+              "type": "string"
+            },
+            {
+              "id": "Script Status",
+              "displayName": "Script Status",
+              "type": "string"
+            },
+            {
+              "id": "Thumbnail Status",
+              "displayName": "Thumbnail Status",
+              "type": "string"
+            },
+            {
+              "id": "Video Status",
+              "displayName": "Video Status",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        }
+      }
+    },
+    {
+      "id": "017be71c-4b33-4013-badc-e9e071028410",
+      "name": "Called by Phase 9",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        760,
+        360
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "Select Video Idea": {
+      "main": [
+        [
+          {
+            "node": "Read Selected Video Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Selected Video Idea": {
+      "main": [
+        [
+          {
+            "node": "Generate Research and Content Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Research and Content Plan": {
+      "main": [
+        [
+          {
+            "node": "Format Research for Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate Research and Content Plan",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Research Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate Research and Content Plan",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Research for Sheet": {
+      "main": [
+        [
+          {
+            "node": "Save Research to Content Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Research to Content Research": {
+      "main": [
+        [
+          {
+            "node": "Update Calendar Research Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Called by Phase 9": {
+      "main": [
+        [
+          {
+            "node": "Select Video Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_ID_OF_AI_YouTube_Error_Handler"
+  },
+  "pinData": {},
+  "meta": {}
+}

@@ -1,0 +1,746 @@
+{
+  "name": "AI YouTube Thumbnail & Asset Planner",
+  "nodes": [
+    {
+      "id": "bb3c7eca-4c5e-4fdc-9351-582094ea4fe4",
+      "name": "Select Video for Thumbnail",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        112
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "selected-video-id",
+              "name": "selectedVideoId",
+              "value": "={{ $json.videoId }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5003c1fa-4cb4-48cc-aee5-078a28476ee8",
+      "name": "Read Completed Script",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        112
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Scripts"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Video ID",
+              "lookupValue": "={{ $json.selectedVideoId }}"
+            }
+          ]
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          },
+          "returnFirstMatch": true
+        }
+      }
+    },
+    {
+      "id": "ad2b6175-e965-4265-b0e5-aff0da37d256",
+      "name": "Read Publishing Summary",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        112
+      ],
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Video ID",
+              "lookupValue": "={{ $(\"Select Video for Thumbnail\").first().json.selectedVideoId }}"
+            }
+          ]
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          },
+          "returnFirstMatch": true
+        }
+      }
+    },
+    {
+      "id": "5c640598-5ebf-4f09-a7fb-78e2400a80dc",
+      "name": "Generate AI Thumbnail Brief",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        896,
+        112
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are a professional YouTube thumbnail art director. Create a simple, clear, high-contrast thumbnail brief for the video below.\nVIDEO ID: {{ $(\"Select Video for Thumbnail\").first().json.selectedVideoId }}\nVIDEO TITLE: {{ $(\"Read Completed Script\").first().json[\"Video Title\"] }}\nVIDEO TOPIC: {{ $(\"Read Completed Script\").first().json[\"Video Topic\"] }}\nSCRIPT SUMMARY: {{ $(\"Read Publishing Summary\").first().json[\"Video Summary\"] }}\nSCRIPT OPENING: {{ $(\"Read Completed Script\").first().json[\"Opening Hook\"] }}\nUse the title and summary as the main source of truth. The concept must communicate one clear idea at a glance, be readable on mobile, and avoid clutter. Thumbnail text must be 2–5 words maximum, not simply repeat the full video title, and must not promise anything the script does not deliver. Describe the subject, composition, background, lighting, palette, focal point and visual hierarchy. Produce a detailed image-generation prompt for an original image. Do not include copyrighted characters, celebrity likenesses, brand logos, existing artwork, or unlicensed images. Keep the headline words out of imageGenerationPrompt; the thumbnailText is added as the headline in a separate image step, so leave clear space for it. Avoid fabricated statistics, results, or claims. Return only the structured parser fields.",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "97aaa3bb-19da-4dd4-a2cd-447ed35e0f0a",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        880,
+        336
+      ],
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 4000,
+          "temperature": 0.45
+        }
+      }
+    },
+    {
+      "id": "5ad2a8b5-47d6-43b5-bccf-8340917ed16f",
+      "name": "Structured Thumbnail Brief Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1040,
+        336
+      ],
+      "parameters": {
+        "jsonSchemaExample": "{\"thumbnailConcept\":\"A simple visual idea\",\"thumbnailText\":\"Short readable words\",\"visualDescription\":\"Composition, subject, background, colors, layout and focal point\",\"imageGenerationPrompt\":\"A complete image-generation prompt\",\"designNotes\":[\"Keep text legible\",\"Use original generic visual elements\"],\"copyrightSafety\":\"No copyrighted characters, logos, or unlicensed images\"}"
+      }
+    },
+    {
+      "id": "061035fe-f8c4-4c11-a124-3df819833db2",
+      "name": "Format Thumbnail Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1248,
+        112
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-id",
+              "name": "Video ID",
+              "value": "={{ $(\"Select Video for Thumbnail\").first().json.selectedVideoId }}",
+              "type": "string"
+            },
+            {
+              "id": "thumbnail-concept",
+              "name": "Thumbnail Concept",
+              "value": "={{ $(\"Generate AI Thumbnail Brief\").first().json.output.thumbnailConcept }}",
+              "type": "string"
+            },
+            {
+              "id": "thumbnail-text",
+              "name": "Thumbnail Text",
+              "value": "={{ $(\"Generate AI Thumbnail Brief\").first().json.output.thumbnailText }}",
+              "type": "string"
+            },
+            {
+              "id": "visual-description",
+              "name": "Thumbnail Visual Description",
+              "value": "={{ $(\"Generate AI Thumbnail Brief\").first().json.output.visualDescription }}",
+              "type": "string"
+            },
+            {
+              "id": "image-prompt",
+              "name": "Thumbnail Image Prompt",
+              "value": "={{ $(\"Generate AI Thumbnail Brief\").first().json.output.imageGenerationPrompt }}",
+              "type": "string"
+            },
+            {
+              "id": "design-notes",
+              "name": "Thumbnail Design Notes",
+              "value": "={{ $(\"Generate AI Thumbnail Brief\").first().json.output.designNotes.join(\" | \") }}",
+              "type": "string"
+            },
+            {
+              "id": "thumbnail-status",
+              "name": "Thumbnail Status",
+              "value": "Prompt Ready - Image Pending",
+              "type": "string"
+            },
+            {
+              "id": "thumbnail-created-at",
+              "name": "Thumbnail Brief Generated At",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "video-status",
+              "name": "Video Status",
+              "value": "Production",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "512aedc7-4e8e-48bc-9220-c7a447562671",
+      "name": "Update Content Calendar Thumbnail Fields",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1472,
+        112
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Video ID": "={{$json[\"Video ID\"]}}",
+            "Thumbnail Concept": "={{$json[\"Thumbnail Concept\"]}}",
+            "Thumbnail Text": "={{$json[\"Thumbnail Text\"]}}",
+            "Thumbnail Visual Description": "={{$json[\"Thumbnail Visual Description\"]}}",
+            "Thumbnail Image Prompt": "={{$json[\"Thumbnail Image Prompt\"]}}",
+            "Thumbnail Design Notes": "={{$json[\"Thumbnail Design Notes\"]}}",
+            "Thumbnail Status": "={{$json[\"Thumbnail Status\"]}}",
+            "Thumbnail Brief Generated At": "={{$json[\"Thumbnail Brief Generated At\"]}}",
+            "Video Status": "={{$json[\"Video Status\"]}}"
+          },
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Thumbnail Concept",
+              "displayName": "Thumbnail Concept",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Text",
+              "displayName": "Thumbnail Text",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Visual Description",
+              "displayName": "Thumbnail Visual Description",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Image Prompt",
+              "displayName": "Thumbnail Image Prompt",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Design Notes",
+              "displayName": "Thumbnail Design Notes",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Status",
+              "displayName": "Thumbnail Status",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Thumbnail Brief Generated At",
+              "displayName": "Thumbnail Brief Generated At",
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Video Status",
+              "displayName": "Video Status",
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "insertInNewColumn"
+        },
+        "resource": "sheet"
+      }
+    },
+    {
+      "id": "fa7b389b-5567-48b8-be33-8d8153a46111",
+      "name": "Upload Generated Thumbnail to Google Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1740,
+        320
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "authentication": "oAuth2",
+        "inputDataFieldName": "data",
+        "name": "={{ $('Select Video for Thumbnail').first().json.selectedVideoId + '_YouTube_Thumbnail.jpg' }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root"
+        },
+        "options": {
+          "simplifyOutput": false
+        }
+      }
+    },
+    {
+      "id": "2181e9fd-670a-40dd-9b2a-2b4d042b8d8a",
+      "name": "Make Generated Thumbnail Shareable",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1980,
+        320
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "share",
+        "authentication": "oAuth2",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Upload Generated Thumbnail to Google Drive').first().json.id }}"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "reader",
+            "type": "anyone",
+            "allowFileDiscovery": false
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "45dd7dd9-62a8-4862-9f5e-0292f82e66af",
+      "name": "Save Generated Thumbnail Link to Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2220,
+        320
+      ],
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Video ID": "={{ $(\"Select Video for Thumbnail\").first().json.selectedVideoId }}",
+            "Thumbnail URL": "={{ 'https://drive.google.com/file/d/' + $('Upload Generated Thumbnail to Google Drive').first().json.id + '/view' }}",
+            "Thumbnail Status": "Completed",
+            "Script Status": "Completed",
+            "Video Status": "Ready to Publish"
+          },
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Thumbnail URL",
+              "displayName": "Thumbnail URL",
+              "type": "string"
+            },
+            {
+              "id": "Thumbnail Status",
+              "displayName": "Thumbnail Status",
+              "type": "string"
+            },
+            {
+              "id": "Script Status",
+              "displayName": "Script Status",
+              "type": "string"
+            },
+            {
+              "id": "Video Status",
+              "displayName": "Video Status",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        },
+        "resource": "sheet"
+      }
+    },
+    {
+      "id": "017be71c-4b33-4013-badc-e9e071028410",
+      "name": "Called by Phase 9",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        112
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "c96836b2-13c3-4f27-aba4-6c5b5edc799e",
+      "name": "Generate Thumbnail Image (Free)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        320
+      ],
+      "parameters": {
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "outputPropertyName": "data",
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 180000
+        },
+        "url": "={{ 'https://image.pollinations.ai/prompt/' + encodeURIComponent(('YouTube thumbnail, flat vector illustration, high contrast, dark background, bright neon accents. ' + $('Generate AI Thumbnail Brief').first().json.output.thumbnailConcept + ' Big bold headline text: \"' + $('Generate AI Thumbnail Brief').first().json.output.thumbnailText + '\"').replace(/[^\\x20-\\x7E]/g, ' ').slice(0, 380)) + '?width=1280&height=720&model=flux&nologo=true&seed=' + Math.abs([...$('Select Video for Thumbnail').first().json.selectedVideoId].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % 100000) }}"
+      },
+      "notes": "Free, no-key image generation (Pollinations). n8n Cloud AI credits do not support image generation.",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "8d498fd9-d3b0-43e8-849d-dc8923f2ee45",
+      "name": "Fallback Image Model (Free)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1500,
+        520
+      ],
+      "parameters": {
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "outputPropertyName": "data",
+              "responseFormat": "file"
+            }
+          },
+          "timeout": 180000
+        },
+        "url": "={{ 'https://image.pollinations.ai/prompt/' + encodeURIComponent(('YouTube thumbnail, flat vector illustration, high contrast, dark background, bright neon accents. ' + $('Generate AI Thumbnail Brief').first().json.output.thumbnailConcept).replace(/[^\\x20-\\x7E]/g, ' ').slice(0, 300)) + '?width=1280&height=720&model=turbo&nologo=true&seed=' + Math.floor(Math.random() * 100000) }}"
+      },
+      "notes": "Runs only if the main image model fails.",
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "34d53473-4372-4859-a55b-ac2d4bc21c9f",
+      "name": "Mark Thumbnail Image Retry Needed",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1740,
+        620
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Video ID"
+          ],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "displayName": "Video ID",
+              "id": "Video ID",
+              "type": "string"
+            },
+            {
+              "displayName": "Thumbnail Status",
+              "id": "Thumbnail Status",
+              "type": "string"
+            },
+            {
+              "displayName": "Video Status",
+              "id": "Video Status",
+              "type": "string"
+            }
+          ],
+          "value": {
+            "Thumbnail Status": "Concept Ready - Image Retry Needed",
+            "Video ID": "={{ $('Select Video for Thumbnail').first().json.selectedVideoId }}",
+            "Video Status": "Thumbnail Required"
+          }
+        },
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "operation": "appendOrUpdate",
+        "options": {
+          "cellFormat": "USER_ENTERED"
+        },
+        "resource": "sheet",
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Select Video for Thumbnail": {
+      "main": [
+        [
+          {
+            "node": "Read Completed Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Completed Script": {
+      "main": [
+        [
+          {
+            "node": "Read Publishing Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Publishing Summary": {
+      "main": [
+        [
+          {
+            "node": "Generate AI Thumbnail Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate AI Thumbnail Brief": {
+      "main": [
+        [
+          {
+            "node": "Format Thumbnail Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate AI Thumbnail Brief",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Thumbnail Brief Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate AI Thumbnail Brief",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Thumbnail Data": {
+      "main": [
+        [
+          {
+            "node": "Update Content Calendar Thumbnail Fields",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate Thumbnail Image (Free)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Generated Thumbnail to Google Drive": {
+      "main": [
+        [
+          {
+            "node": "Make Generated Thumbnail Shareable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make Generated Thumbnail Shareable": {
+      "main": [
+        [
+          {
+            "node": "Save Generated Thumbnail Link to Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Called by Phase 9": {
+      "main": [
+        [
+          {
+            "node": "Select Video for Thumbnail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Thumbnail Image (Free)": {
+      "main": [
+        [
+          {
+            "node": "Upload Generated Thumbnail to Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallback Image Model (Free)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fallback Image Model (Free)": {
+      "main": [
+        [
+          {
+            "node": "Upload Generated Thumbnail to Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Thumbnail Image Retry Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_ID_OF_AI_YouTube_Error_Handler"
+  },
+  "pinData": {},
+  "meta": {}
+}

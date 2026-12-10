@@ -1,0 +1,584 @@
+{
+  "name": "AI YouTube Publishing Metadata",
+  "nodes": [
+    {
+      "id": "01ec0c69-7aa5-4a2d-bd57-874b13077620",
+      "name": "Select Completed Script",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "selected-video-id",
+              "name": "selectedVideoId",
+              "value": "={{ $json.videoId }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5003c1fa-4cb4-48cc-aee5-078a28476ee8",
+      "name": "Read Completed Script",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        740,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Scripts"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Video ID",
+              "lookupValue": "={{ $json.selectedVideoId }}"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {
+          "returnFirstMatch": true,
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "b614f658-2603-4737-a1b0-c96f9b06afd2",
+      "name": "Generate YouTube Publishing Metadata",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1040,
+        300
+      ],
+      "parameters": {
+        "promptType": "define",
+        "hasOutputParser": true,
+        "text": "=You are a careful YouTube SEO editor. Use ONLY the completed script below.\nVIDEO ID: {{ $('Read Completed Script').first().json[\"Video ID\"] }}\nTOPIC: {{ $('Read Completed Script').first().json[\"Video Topic\"] }}\nCURRENT TITLE: {{ $('Read Completed Script').first().json[\"Video Title\"] }}\nCOMPLETED SCRIPT:\n{{ $('Read Completed Script').first().json[\"Full Script\"] }}\nReturn exactly five distinct, clear, searchable, accurate title ideas and recommend one of those five. Do not use misleading clickbait, unsupported numbers, guarantees, or claims absent from the script. Write a helpful YouTube description explaining what viewers will learn and include a natural CTA. Do not invent links, prices, product features, dates, or facts. Return 10–15 relevant non-duplicate keywords/tags. Write a 1–2 sentence summary. Create ordered chapters/sections based on actual script headings. Use timestamps ONLY if explicit timecodes or reliable timing information appear in the script; otherwise set each timestamp to an empty string. Never estimate timestamps. Do not turn fact-check notes or unverified claims into confirmed facts. Return only the structured parser fields."
+      },
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "97aaa3bb-19da-4dd4-a2cd-447ed35e0f0a",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        560
+      ],
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {
+          "maxTokensToSample": 5000,
+          "temperature": 0.35
+        }
+      }
+    },
+    {
+      "id": "370a45dd-c6fd-4897-907c-a28aa184eebc",
+      "name": "Structured Publishing Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1220,
+        560
+      ],
+      "parameters": {
+        "schemaType": "fromJson",
+        "jsonSchemaExample": "{ \"titleIdeas\": [\"Title one\", \"Title two\", \"Title three\", \"Title four\", \"Title five\"], \"recommendedTitle\": \"Recommended title\", \"description\": \"YouTube description\", \"tags\": [\"keyword one\", \"keyword two\"], \"summary\": \"Short video summary\", \"chapters\": [{ \"timestamp\": \"\", \"title\": \"Chapter heading\" }] }"
+      }
+    },
+    {
+      "id": "1a798c10-b49a-4c29-927c-0810dc36d49d",
+      "name": "Format Publishing Data for Calendar",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1560,
+        300
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "video-id",
+              "name": "Video ID",
+              "value": "={{ $(\"Read Completed Script\").first().json[\"Video ID\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "video-title",
+              "name": "Video Title",
+              "value": "={{ $(\"Read Completed Script\").first().json[\"Video Title\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "publish-date",
+              "name": "Publish Date",
+              "value": "={{ $(\"Read Existing Calendar Row\").first().json[\"Publish Date\"] || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "status",
+              "name": "Status",
+              "value": "SEO Draft - Review",
+              "type": "string"
+            },
+            {
+              "id": "notes",
+              "name": "Notes",
+              "value": "Generated from the completed Scripts sheet; review all metadata before publishing.",
+              "type": "string"
+            },
+            {
+              "id": "video-topic",
+              "name": "Video Topic",
+              "value": "={{ $(\"Read Completed Script\").first().json[\"Video Topic\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "title-option-1",
+              "name": "Title Option 1",
+              "value": "={{ $(\"Generate YouTube Publishing Metadata\").first().json.output.titleIdeas[0] }}",
+              "type": "string"
+            },
+            {
+              "id": "title-option-2",
+              "name": "Title Option 2",
+              "value": "={{ $(\"Generate YouTube Publishing Metadata\").first().json.output.titleIdeas[1] }}",
+              "type": "string"
+            },
+            {
+              "id": "title-option-3",
+              "name": "Title Option 3",
+              "value": "={{ $(\"Generate YouTube Publishing Metadata\").first().json.output.titleIdeas[2] }}",
+              "type": "string"
+            },
+            {
+              "id": "title-option-4",
+              "name": "Title Option 4",
+              "value": "={{ $(\"Generate YouTube Publishing Metadata\").first().json.output.titleIdeas[3] }}",
+              "type": "string"
+            },
+            {
+              "id": "title-option-5",
+              "name": "Title Option 5",
+              "value": "={{ $(\"Generate YouTube Publishing Metadata\").first().json.output.titleIdeas[4] }}",
+              "type": "string"
+            },
+            {
+              "id": "recommended-title",
+              "name": "Recommended Title",
+              "value": "={{ $(\"Generate YouTube Publishing Metadata\").first().json.output.recommendedTitle }}",
+              "type": "string"
+            },
+            {
+              "id": "description",
+              "name": "YouTube Description",
+              "value": "={{ $(\"Generate YouTube Publishing Metadata\").first().json.output.description }}",
+              "type": "string"
+            },
+            {
+              "id": "tags",
+              "name": "Keywords / Tags",
+              "value": "={{ $(\"Generate YouTube Publishing Metadata\").first().json.output.tags.join(\", \") }}",
+              "type": "string"
+            },
+            {
+              "id": "summary",
+              "name": "Video Summary",
+              "value": "={{ $(\"Generate YouTube Publishing Metadata\").first().json.output.summary }}",
+              "type": "string"
+            },
+            {
+              "id": "chapters",
+              "name": "Chapters / Sections",
+              "value": "={{ JSON.stringify($(\"Generate YouTube Publishing Metadata\").first().json.output.chapters) }}",
+              "type": "string"
+            },
+            {
+              "id": "generated-at",
+              "name": "Publishing Data Generated At",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "script-status",
+              "name": "Script Status",
+              "value": "Completed",
+              "type": "string"
+            },
+            {
+              "id": "video-status",
+              "name": "Video Status",
+              "value": "Script Ready",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "026ebf89-6ffe-47ea-9879-bd2e54b04012",
+      "name": "Save Publishing Data to Content Calendar",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1800,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "schema": [
+            {
+              "id": "Video ID",
+              "displayName": "Video ID",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Video Title",
+              "displayName": "Video Title",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Publish Date",
+              "displayName": "Publish Date",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Video Topic",
+              "displayName": "Video Topic",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 1",
+              "displayName": "Title Option 1",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 2",
+              "displayName": "Title Option 2",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 3",
+              "displayName": "Title Option 3",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 4",
+              "displayName": "Title Option 4",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Title Option 5",
+              "displayName": "Title Option 5",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Recommended Title",
+              "displayName": "Recommended Title",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "YouTube Description",
+              "displayName": "YouTube Description",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Keywords / Tags",
+              "displayName": "Keywords / Tags",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Video Summary",
+              "displayName": "Video Summary",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Chapters / Sections",
+              "displayName": "Chapters / Sections",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Publishing Data Generated At",
+              "displayName": "Publishing Data Generated At",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Script Status",
+              "displayName": "Script Status",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Video Status",
+              "displayName": "Video Status",
+              "type": "string",
+              "display": true,
+              "canBeUsedToMatch": false
+            }
+          ],
+          "matchingColumns": [
+            "Video ID"
+          ]
+        },
+        "options": {
+          "cellFormat": "USER_ENTERED",
+          "handlingExtraData": "ignoreIt",
+          "useAppend": true
+        }
+      }
+    },
+    {
+      "id": "cf478372-9413-49ab-80cd-3c27ef05dae4",
+      "name": "Read Existing Calendar Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Content Calendar"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Video ID",
+              "lookupValue": "={{ $(\"Select Completed Script\").first().json.selectedVideoId }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true,
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "detectAutomatically"
+            }
+          },
+          "outputFormatting": {
+            "values": {
+              "general": "UNFORMATTED_VALUE",
+              "date": "FORMATTED_STRING"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "017be71c-4b33-4013-badc-e9e071028410",
+      "name": "Called by Phase 9",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    }
+  ],
+  "connections": {
+    "Select Completed Script": {
+      "main": [
+        [
+          {
+            "node": "Read Completed Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Completed Script": {
+      "main": [
+        [
+          {
+            "node": "Generate YouTube Publishing Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate YouTube Publishing Metadata": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Calendar Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate YouTube Publishing Metadata",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Publishing Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate YouTube Publishing Metadata",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Publishing Data for Calendar": {
+      "main": [
+        [
+          {
+            "node": "Save Publishing Data to Content Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Calendar Row": {
+      "main": [
+        [
+          {
+            "node": "Format Publishing Data for Calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Called by Phase 9": {
+      "main": [
+        [
+          {
+            "node": "Select Completed Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "REPLACE_WITH_ID_OF_AI_YouTube_Error_Handler"
+  },
+  "pinData": {},
+  "meta": {}
+}
